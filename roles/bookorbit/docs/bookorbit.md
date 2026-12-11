@@ -41,8 +41,8 @@ upstream recommends when the matching feature is used, empty by default:
 - `MIGRATION_ENCRYPTION_KEY` - encrypts stored migration source credentials.
 - `BOOK_REQUEST_ENCRYPTION_KEY` - required before download-client or indexer credentials can be
   saved.
-- `MIGRATION_IMPORT_ROOT` - set it to `/import` to authorise the read-only import directory this role
-  mounts at `/import` and enable local migration backups.
+- `MIGRATION_IMPORT_ROOT` - set it to `/import` to authorise the import directory this role mounts
+  at `/import` and enable local migration backups.
 - `GITHUB_RELEASES_TOKEN` - optional token, raises the anonymous GitHub API rate limit used for
   release notes.
 
@@ -52,8 +52,73 @@ Upstream can also read secrets from mounted files instead of the environment (`<
 example `JWT_SECRET_FILE`). This role keeps secrets in inventory variables, so keep them in an
 Ansible vault and do not set the `_FILE` variants.
 
-BookOrbit's optional read-aloud worker and Kokoro text-to-speech containers are not managed by this
-role. The app runs without them; add those containers yourself if you want those features.
+BookOrbit's optional read-aloud worker is not managed by this role. The app runs without it; add
+that container yourself if you want read-along generation.
+
+### Database collation
+
+The `pgvector/pgvector:pg18` image is rebuilt from time to time against a newer base OS. When its
+glibc differs from the one that created the data directory, PostgreSQL logs
+`database "bookorbit" has a collation version mismatch` and text indexes built with the old
+collation can sort incorrectly. The role checks the database on every run and, when the recorded and
+actual versions differ, runs `REINDEX DATABASE` followed by
+`ALTER DATABASE bookorbit REFRESH COLLATION VERSION`, as Postgres's own hint asks.
+
+Reindexing blocks writes while it runs. It happens once per affected image upgrade and is quick on
+a modest library; on a very large one, set `bookorbit_db_refresh_collation: false` and run the two
+statements yourself in a maintenance window.
+
+## Kokoro text-to-speech
+
+BookOrbit can narrate books with a local [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI)
+server instead of a cloud speech service. Kokoro is off by default; turn it on with:
+
+    bookorbit_kokoro_enabled: true
+
+It runs as `bookorbit-kokoro` on the BookOrbit network and publishes no port, so only BookOrbit can
+reach it. Connect it in BookOrbit under **Settings > Server > Text-to-Speech > Add provider**:
+
+- **Name**: `Kokoro`
+- **Base URL**: `http://bookorbit-kokoro:8880/v1`
+- **Default model**: `kokoro`
+- **This provider can list its own voices**: on
+
+Select **Test connection**, then **Manage voices** to choose the voices readers can pick from.
+
+Kokoro-82M speaks eight languages: American and British English, Spanish, French, Hindi, Italian,
+Japanese, Brazilian Portuguese and Mandarin Chinese. Books in other languages, Polish among them,
+cannot be narrated by this container; they need a different OpenAI-compatible speech provider.
+Native Piper support, which covers Polish offline, is tracked in
+[bookorbit#1690](https://github.com/bookorbit/bookorbit/issues/1690).
+
+The CPU image is the default and needs no GPU. `bookorbit_kokoro_image_name` and
+`bookorbit_kokoro_image_version` pick another Kokoro image and release; the version is pinned to
+`v0.10.0`, the release upstream's Compose file uses. `bookorbit_kokoro_memory` caps the container
+(`4g` by default: the CPU image holds about 1.5 GB resident and peaks higher while
+generating, so a tighter limit gets it OOM-killed mid-stream). The first narration request after a
+start waits while the model loads.
+
+On CPU, inference is synchronous and the server answers one request at a time, so a long paragraph
+can take tens of seconds and playback stalls behind it. Lowering `TARGET_MAX_TOKENS` (250 by
+default) and `ABSOLUTE_MAX_TOKENS` (450) shortens each chunk. A GPU image is much faster, but this
+role does not pass GPU devices to the container.
+
+### Kokoro settings
+
+`bookorbit_kokoro_env` holds the container environment and `bookorbit_kokoro_optional_env` adds to
+it or overrides it. Any setting from the
+[Kokoro configuration reference](https://github.com/remsky/Kokoro-FastAPI/blob/master/docs/configuration.md)
+can go in either. The role sets `API_LOG_LEVEL` to `INFO`, quieter than the upstream `DEBUG`; other
+values worth setting are `DEFAULT_VOICE` (`af_heart` by default), `ENABLE_SSML`,
+`ADVANCED_TEXT_NORMALIZATION`, `DEFAULT_VOLUME_MULTIPLIER` and `MODEL_AUTO_UNLOAD_TIMEOUT_SECONDS`:
+
+    bookorbit_kokoro_optional_env:
+      DEFAULT_VOICE: bm_george
+      MODEL_AUTO_UNLOAD_TIMEOUT_SECONDS: "900"
+
+Environment variables are read when the container starts, so re-run the playbook after changing
+them. The voice list offered to readers is managed in BookOrbit's Text-to-Speech settings, which
+applies on top of `DEFAULT_VOICE`.
 
 ## Metadata providers
 

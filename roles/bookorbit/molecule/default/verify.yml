@@ -17,6 +17,11 @@
         name: "{{ bookorbit_container_name }}"
       register: result
 
+    - name: Get bookorbit kokoro container state
+      community.docker.docker_container_info:
+        name: "{{ bookorbit_kokoro_container_name }}"
+      register: result_kokoro
+
     - name: Get bookorbit metadata provider container states
       community.docker.docker_container_info:
         name: "{{ item.container_name }}"
@@ -41,9 +46,33 @@
           - result_db.container['State']['Restarting'] == false
           - result.container['State']['Status'] == "running"
           - result.container['State']['Restarting'] == false
+          - result_kokoro.container['State']['Status'] == "running"
+          - result_kokoro.container['State']['Restarting'] == false
 
-    - name: Check if the import directory is mounted read-only
+    - name: Get bookorbit database collation status
+      community.docker.docker_container_exec:
+        container: "{{ bookorbit_db_container_name }}"
+        argv:
+          - psql
+          - "--username={{ bookorbit_db_user }}"
+          - "--dbname={{ bookorbit_db_name }}"
+          - "--no-psqlrc"
+          - "--tuples-only"
+          - "--no-align"
+          - >-
+            --command=SELECT datcollversion IS DISTINCT FROM
+            pg_database_collation_actual_version(oid)
+            FROM pg_database WHERE datname = current_database()
+      register: result_collation
+      changed_when: false
+
+    - name: Check if the bookorbit database collation version is in sync
+      ansible.builtin.assert:
+        that:
+          - result_collation.stdout | trim == "f"
+
+    - name: Check if the import directory is mounted read-write
       ansible.builtin.assert:
         that:
           - result.container['Mounts'] | selectattr('Destination', 'equalto', '/import') | list | length == 1
-          - result.container['Mounts'] | selectattr('Destination', 'equalto', '/import') | map(attribute='RW') | first == false
+          - result.container['Mounts'] | selectattr('Destination', 'equalto', '/import') | map(attribute='RW') | first == true

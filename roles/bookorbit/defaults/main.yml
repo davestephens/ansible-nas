@@ -55,6 +55,13 @@ bookorbit_db_pass: "your_secure_password"
 bookorbit_db_port: "5432"
 bookorbit_jwt_secret: "change-me-to-a-long-random-secret"
 bookorbit_setup_bootstrap_token: "change-me-to-a-long-random-secret"
+# When the PostgreSQL image moves to a newer glibc than the one the database was
+# created with, Postgres logs "collation version mismatch" and text indexes built
+# under the old collation may be wrong. The role then runs REINDEX DATABASE and
+# ALTER DATABASE ... REFRESH COLLATION VERSION, as Postgres advises. Set to false to
+# handle it yourself. The reindex blocks writes while it runs, so on a large library
+# it can take a while.
+bookorbit_db_refresh_collation: true
 
 # main env dictionary for the container and for merging with optional environment variables
 bookorbit_env:
@@ -94,7 +101,8 @@ bookorbit_optional_env:
   # rather than stored in the clear without it (generate: openssl rand -hex 32)
   BOOK_REQUEST_ENCRYPTION_KEY: ""
   # Absolute container path that authorizes local migration backup files.
-  # This role mounts bookorbit_import_directory at /import read-only; set this to /import to use it.
+  # This role mounts bookorbit_import_directory at /import read-write, as BookOrbit's
+  # Library Dock files books into it; set this to /import to use it.
   MIGRATION_IMPORT_ROOT: ""
   # Optional GitHub token used to read release notes, raising the anonymous API rate limit
   GITHUB_RELEASES_TOKEN: ""
@@ -105,6 +113,31 @@ bookorbit_db_env:
   POSTGRES_PASSWORD: "{{ bookorbit_db_pass }}"
   POSTGRES_DB: "{{ bookorbit_db_name }}"
   PGDATA: "/var/lib/postgresql/data/pgdata"
+
+# Kokoro text-to-speech
+# Optional local speech server, used by BookOrbit's narration feature. It joins the
+# BookOrbit network and publishes no port; connect it in BookOrbit under
+# Settings > Server > Text-to-Speech with the base URL http://bookorbit-kokoro:8880/v1.
+# https://github.com/remsky/Kokoro-FastAPI
+bookorbit_kokoro_enabled: false
+bookorbit_kokoro_container_name: "bookorbit-kokoro"
+bookorbit_kokoro_image_name: "ghcr.io/remsky/kokoro-fastapi-cpu"
+# Pinned to the release upstream ships in their Compose file; bump on purpose
+bookorbit_kokoro_image_version: "v0.10.0"
+bookorbit_kokoro_port_container: "8880"
+# The CPU image holds about 1.5 GB resident after a batch of requests and peaks higher
+# while generating; a tight limit gets the server OOM-killed mid-stream, which stops
+# narration part-way through a sentence.
+bookorbit_kokoro_memory: 4g
+# Container environment, see the Kokoro configuration reference:
+# https://github.com/remsky/Kokoro-FastAPI/blob/master/docs/configuration.md
+bookorbit_kokoro_env:
+  API_LOG_LEVEL: "INFO"
+# extra environment variables for Kokoro, overriding bookorbit_kokoro_env
+# bookorbit_kokoro_optional_env:
+#   DEFAULT_VOICE: "bm_george"
+#   MODEL_AUTO_UNLOAD_TIMEOUT_SECONDS: "900"
+bookorbit_kokoro_optional_env: {}
 
 # external metadata providers
 # https://github.com/bookorbit/bookorbit-metadata-providers

@@ -19,6 +19,12 @@
         state: absent
       register: result_db
 
+    - name: Try and stop and remove bookorbit kokoro
+      community.docker.docker_container:
+        name: "{{ bookorbit_kokoro_container_name }}"
+        state: absent
+      register: result_kokoro
+
     - name: Try and stop and remove bookorbit metadata provider containers
       community.docker.docker_container:
         name: "{{ item.container_name }}"
@@ -33,6 +39,7 @@
         that:
           - not result.changed
           - not result_db.changed
+          - not result_kokoro.changed
 
     - name: Check if bookorbit metadata provider containers are stopped
       ansible.builtin.assert:

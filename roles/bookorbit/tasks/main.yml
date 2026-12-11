@@ -42,6 +42,56 @@
       retries: 60
       delay: 2
 
+    - name: Check the BookOrbit database collation version
+      community.docker.docker_container_exec:
+        container: "{{ bookorbit_db_container_name }}"
+        argv:
+          - psql
+          - "--username={{ bookorbit_db_user }}"
+          - "--dbname={{ bookorbit_db_name }}"
+          - "--no-psqlrc"
+          - "--tuples-only"
+          - "--no-align"
+          - >-
+            --command=SELECT datcollversion IS DISTINCT FROM
+            pg_database_collation_actual_version(oid)
+            FROM pg_database WHERE datname = current_database()
+      register: bookorbit_db_collation
+      changed_when: false
+      failed_when: bookorbit_db_collation.rc != 0
+
+    - name: Rebuild BookOrbit database indexes after an operating system collation change
+      community.docker.docker_container_exec:
+        container: "{{ bookorbit_db_container_name }}"
+        argv:
+          - psql
+          - "--username={{ bookorbit_db_user }}"
+          - "--dbname={{ bookorbit_db_name }}"
+          - "--no-psqlrc"
+          - "--command=REINDEX DATABASE \"{{ bookorbit_db_name }}\""
+      register: bookorbit_db_reindex
+      changed_when: bookorbit_db_reindex.rc == 0
+      failed_when: bookorbit_db_reindex.rc != 0
+      when:
+        - bookorbit_db_refresh_collation | bool
+        - bookorbit_db_collation.stdout | trim == "t"
+
+    - name: Refresh the BookOrbit database collation version
+      community.docker.docker_container_exec:
+        container: "{{ bookorbit_db_container_name }}"
+        argv:
+          - psql
+          - "--username={{ bookorbit_db_user }}"
+          - "--dbname={{ bookorbit_db_name }}"
+          - "--no-psqlrc"
+          - "--command=ALTER DATABASE \"{{ bookorbit_db_name }}\" REFRESH COLLATION VERSION"
+      register: bookorbit_db_collation_refresh
+      changed_when: bookorbit_db_collation_refresh.rc == 0
+      failed_when: bookorbit_db_collation_refresh.rc != 0
+      when:
+        - bookorbit_db_refresh_collation | bool
+        - bookorbit_db_collation.stdout | trim == "t"
+
     - name: Create BookOrbit Docker Container
       community.docker.docker_container:
         container_default_behavior: no_defaults
@@ -93,6 +143,40 @@
           traefik.http.routers.bookorbit.tls.domains[0].sans: "*.{{ ansible_nas_domain }}"
           traefik.http.services.bookorbit.loadbalancer.server.port: "{{ bookorbit_port_container }}"
 
+    - name: Create BookOrbit Kokoro Docker Container
+      community.docker.docker_container:
+        container_default_behavior: no_defaults
+        name: "{{ bookorbit_kokoro_container_name }}"
+        image: "{{ bookorbit_kokoro_image_name }}:{{ bookorbit_kokoro_image_version }}"
+        pull: true
+        init: true
+        security_opts:
+          - no-new-privileges:true
+        stop_timeout: 30
+        exposed_ports:
+          - "{{ bookorbit_kokoro_port_container }}"
+        networks:
+          - name: "{{ bookorbit_network_name }}"
+        env: "{{ bookorbit_kokoro_env | combine(bookorbit_kokoro_optional_env | default({})) }}"
+        restart_policy: unless-stopped
+        memory: "{{ bookorbit_kokoro_memory }}"
+        healthcheck:
+          test:
+            - CMD-SHELL
+            - >-
+              python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:{{ bookorbit_kokoro_port_container }}/v1/audio/voices')"
+          interval: 30s
+          timeout: 10s
+          retries: 5
+          start_period: 60s
+      when: bookorbit_kokoro_enabled is true
+
+    - name: Remove BookOrbit Kokoro container when disabled
+      community.docker.docker_container:
+        name: "{{ bookorbit_kokoro_container_name }}"
+        state: absent
+      when: bookorbit_kokoro_enabled is false
+
     - name: Create BookOrbit metadata provider containers
       community.docker.docker_container:
         container_default_behavior: no_defaults
@@ -140,6 +224,7 @@
         state: absent
       loop:
         - "{{ bookorbit_container_name }}"
+        - "{{ bookorbit_kokoro_container_name }}"
         - "{{ bookorbit_db_container_name }}"
     - name: Remove BookOrbit network
       community.docker.docker_network:
