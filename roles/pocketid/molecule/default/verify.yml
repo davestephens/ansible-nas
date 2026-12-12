@@ -8,7 +8,7 @@
         file: ../../defaults/main.yml
 
     - name: Get pocketid container state
-      community.docker.docker_container:
+      community.docker.docker_container_info:
         name: "{{ pocketid_container_name }}"
       register: result
 
@@ -17,3 +17,11 @@
         that:
           - result.container['State']['Status'] == "running"
           - result.container['State']['Restarting'] == false
+
+    - name: Check if the pocketid cache volume is mounted
+      ansible.builtin.assert:
+        that:
+          - "'/app/cache' in (result.container['Mounts'] | map(attribute='Destination') | list)"
+        fail_msg: >-
+          Expected /app/cache to be mounted, but the container mounts
+          {{ result.container['Mounts'] | map(attribute='Destination') | list }}

@@ -5,9 +5,22 @@
       ansible.builtin.file:
         path: "{{ item }}"
         state: directory
+        owner: "{{ pocketid_user_id }}"
+        group: "{{ pocketid_group_id }}"
       with_items:
         - "{{ pocketid_data_directory }}"
         - "{{ pocketid_data_directory }}/data"
+        - "{{ pocketid_data_directory }}/cache"
+
+    # v3 no longer chowns the data folder for us, so take ownership of what v2
+    # left behind before the first v3 start.
+    - name: Set Pocket-ID data ownership
+      ansible.builtin.file:
+        path: "{{ pocketid_data_directory }}/data"
+        state: directory
+        owner: "{{ pocketid_user_id }}"
+        group: "{{ pocketid_group_id }}"
+        recurse: true
 
     - name: Create Pocket-ID Docker Container
       community.docker.docker_container:
@@ -15,17 +28,19 @@
         name: "{{ pocketid_container_name }}"
         image: "{{ pocketid_image_name }}:{{ pocketid_image_version }}"
         pull: true
+        # v3 runs as 65532 and no longer fixes mount ownership itself, so run
+        # the container as the owner of the bind mounts below instead.
+        user: "{{ pocketid_user_id }}:{{ pocketid_group_id }}"
         volumes:
           - "{{ pocketid_data_directory }}/data:/app/data"
+          - "{{ pocketid_data_directory }}/cache:/app/cache"
         ports:
-          - "{{ pocketid_port }}:80"
+          - "{{ pocketid_port }}:{{ pocketid_container_port }}"
         env:
           APP_URL: "{{ pocketid_app_url }}"
           ENCRYPTION_KEY: "{{ pocketid_encryption_key }}"
           TRUST_PROXY: "{{ pocketid_trust_proxy }}"
           MAXMIND_LICENSE_KEY: "{{ pocketid_maxmind_license_key }}"
-          PUID: "{{ pocketid_puid }}"
-          GUID: "{{ pocketid_guid }}"
         restart_policy: unless-stopped
         memory: "{{ pocketid_memory }}"
         labels:
@@ -34,7 +49,7 @@
           traefik.http.routers.pocketid.tls.certresolver: "letsencrypt"
           traefik.http.routers.pocketid.tls.domains[0].main: "{{ ansible_nas_domain }}"
           traefik.http.routers.pocketid.tls.domains[0].sans: "*.{{ ansible_nas_domain }}"
-          traefik.http.services.pocketid.loadbalancer.server.port: "80"
+          traefik.http.services.pocketid.loadbalancer.server.port: "{{ pocketid_container_port }}"
         healthcheck:
           test: ["CMD", "/app/pocket-id", "healthcheck"]
           interval: 1m30s

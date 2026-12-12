@@ -4,3 +4,4 @@ provisioner:
     group_vars:
       all:
         pocketid_enabled: true
+        pocketid_encryption_key: "molecule-test-encryption-key"

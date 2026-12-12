@@ -14,3 +14,4 @@ provisioner:
       all:
         pocket_id_enabled: true
         pocket_id_data_directory: /tmp/pocket_id
+        pocket_id_encryption_key: "molecule-test-encryption-key"
