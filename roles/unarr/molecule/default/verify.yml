@@ -67,6 +67,7 @@
           - result.container['Config']['Env'] | select('match', 'UNARR_PERSONALITIES=sonarr,radarr,prowlarr,lidarr') | list | length == 1
           - result.container['Config']['Env'] | select('match', 'UNARR_CONFIG=/config') | list | length == 1
           - result.container['Config']['Env'] | select('match', 'UNARR_SEARCH_CACHE_MINUTES=5') | list | length == 1
+          - result.container['Config']['Env'] | select('match', 'PROWLARR__SERVER__ALLOWEDHOSTS=\\*') | list | length == 1
           - result.container['Config']['Env'] | select('match', 'UNARR_SONARR_BACKLOG_MINUTES=1440') | list | length == 1
 
     - name: Check the optional environment variables are merged

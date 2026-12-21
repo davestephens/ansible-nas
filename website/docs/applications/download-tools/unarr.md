@@ -101,7 +101,13 @@ message.
 - `unarr_bind`, `unarr_import_from`, `unarr_ffprobe` and `unarr_fpcalc` map to `UNARR_BIND`,
   `UNARR_IMPORT_FROM`, `UNARR_FFPROBE` and `UNARR_FPCALC`. Empty values are not passed to the
   container, so the image defaults apply.
-- `unarr_optional_env` holds `RUST_LOG` and every environment override of the originals, grouped per
+- `unarr_allowed_hosts` defaults to `*` and sets `SERVER__ALLOWEDHOSTS` on every personality, so
+  the web UIs answer on the NAS IP address and hostname even when an imported `config.xml`
+  restricts the value. Set a comma separated list of host names or IP addresses to restrict
+  access, or `""` to leave each personality's own `config.xml` value alone. A refused request logs
+  `The host '...' does not match an allowed host.`
+- `unarr_optional_env` holds `RUST_LOG` and every environment override of the originals (except
+  `SERVER__ALLOWEDHOSTS`, which has its own variable above), grouped per
   personality, such as `SONARR__SERVER__PORT`, `RADARR__AUTH__APIKEY`, `PROWLARR__LOG__LEVEL` or
   `LIDARR__APP__THEME`. All of them default to an empty value, and empty values are not passed to
   the container, so the role works without defining any of them. Set only what you need, quoted as
