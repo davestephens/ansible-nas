@@ -17,6 +17,79 @@
           - unarr_personality_list | difference(['sonarr', 'radarr', 'prowlarr', 'lidarr']) | length == 0
         fail_msg: "unarr_personalities must be a comma separated list of: sonarr, radarr, prowlarr, lidarr"
 
+    - name: Check Unarr architecture supports the requested tools
+      ansible.builtin.assert:
+        that:
+          - unarr_architecture != 'unsupported'
+        fail_msg: >-
+          Unsupported architecture {{ ansible_facts['architecture'] | default('unknown') }}
+          for unarr_fpcalc_enabled or unarr_ffprobe_enabled; supported architectures are
+          x86_64, arm64 and armv7
+      when: (unarr_fpcalc_enabled | bool) or (unarr_ffprobe_enabled | bool)
+
+    - name: Create Unarr tools directory
+      ansible.builtin.file:
+        path: "{{ unarr_tools_directory }}"
+        state: directory
+        mode: '0755'
+      when: (unarr_fpcalc_enabled | bool) or (unarr_ffprobe_enabled | bool)
+
+    - name: Download fpcalc archive
+      ansible.builtin.get_url:
+        url: "{{ unarr_fpcalc_urls.get(unarr_architecture, '') }}"
+        dest: "{{ unarr_fpcalc_archive_path }}"
+        mode: '0644'
+        checksum: "{{ unarr_fpcalc_checksums.get(unarr_architecture, '') }}"
+      when:
+        - unarr_fpcalc_enabled | bool
+        - unarr_architecture == 'x86_64'
+
+    - name: Extract fpcalc
+      ansible.builtin.unarchive:
+        src: "{{ unarr_fpcalc_archive_path }}"
+        dest: "{{ unarr_tools_directory }}"
+        remote_src: true
+        include:
+          - "*/fpcalc"
+        extra_opts:
+          - "--wildcards"
+          - "--strip-components=1"
+        mode: '0755'
+      when:
+        - unarr_fpcalc_enabled | bool
+        - unarr_architecture == 'x86_64'
+
+    - name: Download fpcalc binary
+      ansible.builtin.get_url:
+        url: "{{ unarr_fpcalc_urls.get(unarr_architecture, '') }}"
+        dest: "{{ unarr_fpcalc_path }}"
+        mode: '0755'
+        checksum: "{{ unarr_fpcalc_checksums.get(unarr_architecture, '') }}"
+      when:
+        - unarr_fpcalc_enabled | bool
+        - unarr_architecture != 'x86_64'
+
+    - name: Download ffprobe archive
+      ansible.builtin.get_url:
+        url: "{{ unarr_ffprobe_url }}"
+        dest: "{{ unarr_ffprobe_archive_path }}"
+        mode: '0644'
+        checksum: "{{ unarr_ffprobe_checksum }}"
+      when: unarr_ffprobe_enabled | bool
+
+    - name: Extract ffprobe
+      ansible.builtin.unarchive:
+        src: "{{ unarr_ffprobe_archive_path }}"
+        dest: "{{ unarr_tools_directory }}"
+        remote_src: true
+        include:
+          - "*/ffprobe"
+        extra_opts:
+          - "--wildcards"
+          - "--strip-components=1"
+        mode: '0755'
+      when: unarr_ffprobe_enabled | bool
+
     - name: Create Unarr network
       community.docker.docker_network:
         name: "{{ unarr_network_name }}"
@@ -31,7 +104,7 @@
         networks:
           - name: "{{ unarr_network_name }}"
             aliases: "{{ unarr_personality_list }}"
-        volumes: "{{ unarr_volumes + unarr_optional_volumes | default([]) }}"
+        volumes: "{{ unarr_volumes + (unarr_optional_volumes | default([])) + unarr_tool_volumes }}"
         ports: "{{ unarr_ports }}"
         env: "{{ (unarr_optional_env | combine(unarr_env)) | dict2items | rejectattr('value', 'in', ['', none]) | items2dict }}"
         hostname: "{{ unarr_hostname }}"

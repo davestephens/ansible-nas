@@ -55,14 +55,34 @@ alias, so containers attached to that network can reach Unarr as `unarr`, `sonar
 
 The media and downloads paths match the ones the `sonarr`, `radarr`, `prowlarr` and `lidarr` roles
 mount, so imported root folders and download client paths keep working. Add more mounts, for example
-the originals' config folders for a first-start import or a static `ffprobe` or `fpcalc` binary,
-with `unarr_optional_volumes`:
+the originals' config folders for a first-start import or a binary you manage yourself, with
+`unarr_optional_volumes`:
 
 ```yaml
 unarr_optional_volumes:
   - "/path/on/nas/sonarr:/import/sonarr:ro"
-  - "/path/to/ffprobe:/usr/local/bin/ffprobe:ro"
+  - "/path/to/fpcalc:/usr/local/bin/fpcalc:ro"
 ```
+
+## Static tools
+
+The image has no `fpcalc` or `ffprobe` binaries. The role can download a static build for the host
+architecture into `unarr_tools_directory` (`{{ docker_home }}/unarr/tools`) and mount it read-only
+where Unarr expects it. Both tools are off by default. Supported architectures are `x86_64`,
+`arm64` and `armv7`; with either tool enabled on another architecture the role fails with a clear
+message.
+
+- `unarr_fpcalc_enabled: true` downloads chromaprint `fpcalc` `1.6.0` for Lidarr's audio
+  fingerprints and mounts it at `/usr/local/bin/fpcalc`. It uses acoustid's `x86_64` release and
+  Unarr's static `arm64` and `armv7` binaries, all verified with SHA-256 checksums. Only the
+  `lidarr` personality uses it; without it Lidarr still runs and imports, and its health page
+  reports the missing binary. If you change `unarr_fpcalc_version`, update the checksums in
+  `unarr_fpcalc_checksums` to match.
+- `unarr_ffprobe_enabled: true` downloads `ffprobe` from John Van Sickle's static FFmpeg builds for
+  `amd64`, `arm64` or `armhf` (the `x86_64`, `arm64` and `armv7` host architectures) and mounts it
+  at `/usr/local/bin/ffprobe`. The archive is verified against the MD5 file upstream publishes next
+  to it. The default URL follows upstream's latest release; override `unarr_ffprobe_url` and
+  `unarr_ffprobe_checksum` to pin a specific build.
 
 ## Settings
 

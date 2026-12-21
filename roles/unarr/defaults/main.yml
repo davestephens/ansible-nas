@@ -43,11 +43,55 @@ unarr_volumes:
   - "{{ unarr_downloads_directory }}:/downloads:rw"
 
 # Add list items here to mount additional volumes, for example the originals'
-# config folders for a first-start import, or a static ffprobe/fpcalc binary:
+# config folders for a first-start import, or a binary you manage yourself:
 # unarr_optional_volumes:
 #   - "/path/on/nas/sonarr:/import/sonarr:ro"
-#   - "/path/to/ffprobe:/usr/local/bin/ffprobe:ro"
+#   - "/path/to/fpcalc:/usr/local/bin/fpcalc:ro"
 unarr_optional_volumes: []
+
+# static tools
+# The image has no fpcalc or ffprobe. Enable either to download a static binary
+# for this host's architecture into the tools directory and mount it read-only
+# at the path the image expects.
+unarr_tools_directory: "{{ docker_home }}/unarr/tools"
+unarr_architecture: >-
+  {{ 'x86_64' if (ansible_facts['architecture'] | default('')) in ['x86_64', 'amd64']
+     else 'arm64' if (ansible_facts['architecture'] | default('')) in ['aarch64', 'arm64']
+     else 'armv7' if (ansible_facts['architecture'] | default('')) in ['armv7l', 'armv7', 'armhf']
+     else 'unsupported' }}
+
+# fpcalc: chromaprint's audio fingerprinter, used by the Lidarr personality
+unarr_fpcalc_enabled: false
+unarr_fpcalc_version: "1.6.0"
+unarr_fpcalc_path: "{{ unarr_tools_directory }}/fpcalc"
+unarr_fpcalc_archive_path: "{{ unarr_tools_directory }}/chromaprint-fpcalc-{{ unarr_fpcalc_version }}-linux-x86_64.tar.gz"
+# acoustid's x86_64 release tarball, unarr-hq's static binaries for arm64 and armv7
+unarr_fpcalc_urls:
+  x86_64: "https://github.com/acoustid/chromaprint/releases/download/v{{ unarr_fpcalc_version }}/chromaprint-fpcalc-{{ unarr_fpcalc_version }}-linux-x86_64.tar.gz"
+  arm64: "https://github.com/unarr-hq/unarr/releases/download/fpcalc-{{ unarr_fpcalc_version }}/fpcalc-{{ unarr_fpcalc_version }}-linux-arm64"
+  armv7: "https://github.com/unarr-hq/unarr/releases/download/fpcalc-{{ unarr_fpcalc_version }}/fpcalc-{{ unarr_fpcalc_version }}-linux-armv7"
+# checksums for fpcalc 1.6.0; update them if unarr_fpcalc_version changes
+unarr_fpcalc_checksums:
+  x86_64: "sha256:946dc3eade645eb835c8d163c6bb354e092239988bff190b9c42589e8d5cf00a"
+  arm64: "sha256:ccf82fe104353009bf91068ad5ef7a7bc7f82a75c10d80682196aac0c2890e52"
+  armv7: "sha256:12e171b8dcdc1e9ccc231c63500db532e3b99911fa861fdaf118bc308b7904df"
+
+# ffprobe: media info for Sonarr/Radarr imports, from John Van Sickle's static FFmpeg builds
+unarr_ffprobe_enabled: false
+unarr_ffprobe_path: "{{ unarr_tools_directory }}/ffprobe"
+unarr_ffprobe_arch_names:
+  x86_64: "amd64"
+  arm64: "arm64"
+  armv7: "armhf"
+# The release URLs follow John Van Sickle's latest build; override the URL and
+# checksum to pin one. Upstream publishes MD5 checksums next to each archive.
+unarr_ffprobe_url: "https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-{{ unarr_ffprobe_arch_names.get(unarr_architecture, '') }}-static.tar.xz"
+unarr_ffprobe_checksum: "md5:{{ unarr_ffprobe_url }}.md5"
+unarr_ffprobe_archive_path: "{{ unarr_tools_directory }}/ffmpeg-release-{{ unarr_ffprobe_arch_names.get(unarr_architecture, '') }}-static.tar.xz"
+
+unarr_tool_volumes: >-
+  {{ ([unarr_fpcalc_path ~ ':/usr/local/bin/fpcalc:ro'] if (unarr_fpcalc_enabled | bool) else [])
+     + ([unarr_ffprobe_path ~ ':/usr/local/bin/ffprobe:ro'] if (unarr_ffprobe_enabled | bool) else []) }}
 
 # unarr specific settings
 # Personalities to run, comma separated: sonarr, radarr, prowlarr, lidarr

@@ -33,6 +33,33 @@
         - /movies
         - /music
         - /downloads
+        - /usr/local/bin/fpcalc
+        - /usr/local/bin/ffprobe
+
+    - name: Check the static tool binaries are executable
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - "{{ unarr_fpcalc_path }}"
+        - "{{ unarr_ffprobe_path }}"
+      register: tools
+
+    - name: Check the static tool binaries are downloaded
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.executable
+      loop: "{{ tools.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Check the static tool binaries are mounted read-only
+      ansible.builtin.assert:
+        that:
+          - result.container['Mounts'] | selectattr('Destination', 'equalto', item) | map(attribute='RW') | first == false
+      loop:
+        - /usr/local/bin/fpcalc
+        - /usr/local/bin/ffprobe
 
     - name: Check the environment is passed to the container
       ansible.builtin.assert:
