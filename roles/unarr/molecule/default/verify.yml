@@ -1,0 +1,72 @@
+---
+- name: Verify
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Include vars
+      ansible.builtin.include_vars:
+        file: ../../defaults/main.yml
+
+    - name: Get unarr container state
+      community.docker.docker_container_info:
+        name: "{{ unarr_container_name }}"
+      register: result
+
+    - name: Check if unarr container is running
+      ansible.builtin.assert:
+        that:
+          - result.container['State']['Status'] == "running"
+          - result.container['State']['Restarting'] == false
+
+    - name: Check if unarr container runs as the configured user
+      ansible.builtin.assert:
+        that:
+          - result.container['Config']['User'] == "1000:1000"
+
+    - name: Check if unarr volumes are mounted
+      ansible.builtin.assert:
+        that:
+          - result.container['Mounts'] | selectattr('Destination', 'equalto', item) | list | length == 1
+      loop:
+        - /config
+        - /tv
+        - /movies
+        - /music
+        - /downloads
+
+    - name: Check the environment is passed to the container
+      ansible.builtin.assert:
+        that:
+          - result.container['Config']['Env'] | select('match', 'UNARR_PERSONALITIES=sonarr,radarr,prowlarr,lidarr') | list | length == 1
+          - result.container['Config']['Env'] | select('match', 'UNARR_CONFIG=/config') | list | length == 1
+          - result.container['Config']['Env'] | select('match', 'UNARR_SEARCH_CACHE_MINUTES=5') | list | length == 1
+          - result.container['Config']['Env'] | select('match', 'UNARR_SONARR_BACKLOG_MINUTES=1440') | list | length == 1
+
+    - name: Check the optional environment variables are merged
+      ansible.builtin.assert:
+        that:
+          - result.container['Config']['Env'] | select('match', 'SONARR__APP__THEME=dark') | list | length == 1
+
+    - name: Check unset optional environment variables are not passed
+      ansible.builtin.assert:
+        that:
+          - result.container['Config']['Env'] | select('match', 'SONARR__AUTH__APIKEY=') | list | length == 0
+          - result.container['Config']['Env'] | select('match', 'UNARR_BIND=') | list | length == 0
+
+    - name: Check the personality ports are published
+      ansible.builtin.assert:
+        that:
+          - result.container['HostConfig']['PortBindings']['8989/tcp'][0]['HostPort'] == "8990"
+          - result.container['HostConfig']['PortBindings']['7878/tcp'][0]['HostPort'] == "7879"
+          - result.container['HostConfig']['PortBindings']['9696/tcp'][0]['HostPort'] == "9697"
+          - result.container['HostConfig']['PortBindings']['8686/tcp'][0]['HostPort'] == "8687"
+
+    - name: Get unarr network info
+      community.docker.docker_network_info:
+        name: "{{ unarr_network_name }}"
+      register: network
+
+    - name: Check the unarr network exists
+      ansible.builtin.assert:
+        that:
+          - network.exists

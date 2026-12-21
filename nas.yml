@@ -542,6 +542,8 @@
       tags: [twenty]
     - role: ubooquity
       tags: [ubooquity]
+    - role: unarr
+      tags: [unarr]
     - role: unifi
       tags: [unifi]
     - role: uppy

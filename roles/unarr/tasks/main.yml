@@ -1,0 +1,59 @@
+---
+- name: Start Unarr
+  block:
+    - name: Create Unarr Directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: "{{ unarr_user_id }}"
+        group: "{{ unarr_group_id }}"
+      with_items:
+        - "{{ unarr_data_directory }}"
+
+    - name: Check Unarr personalities are valid
+      ansible.builtin.assert:
+        that:
+          - unarr_personality_list | length > 0
+          - unarr_personality_list | difference(['sonarr', 'radarr', 'prowlarr', 'lidarr']) | length == 0
+        fail_msg: "unarr_personalities must be a comma separated list of: sonarr, radarr, prowlarr, lidarr"
+
+    - name: Create Unarr network
+      community.docker.docker_network:
+        name: "{{ unarr_network_name }}"
+
+    - name: Create Unarr Docker Container
+      community.docker.docker_container:
+        container_default_behavior: no_defaults
+        name: "{{ unarr_container_name }}"
+        image: "{{ unarr_image_name }}:{{ unarr_image_version }}"
+        user: "{{ unarr_container_user }}"
+        pull: true
+        networks:
+          - name: "{{ unarr_network_name }}"
+            aliases: "{{ unarr_personality_list }}"
+        volumes: "{{ unarr_volumes + unarr_optional_volumes | default([]) }}"
+        ports: "{{ unarr_ports }}"
+        env: "{{ (unarr_optional_env | combine(unarr_env)) | dict2items | rejectattr('value', 'in', ['', none]) | items2dict }}"
+        hostname: "{{ unarr_hostname }}"
+        restart_policy: unless-stopped
+        memory: "{{ unarr_memory }}"
+        labels:
+          traefik.enable: "{{ unarr_available_externally | string }}"
+          traefik.http.routers.unarr.rule: "Host(`{{ unarr_hostname }}.{{ ansible_nas_domain }}`)"
+          traefik.http.routers.unarr.tls.certresolver: "letsencrypt"
+          traefik.http.routers.unarr.tls.domains[0].main: "{{ ansible_nas_domain }}"
+          traefik.http.routers.unarr.tls.domains[0].sans: "*.{{ ansible_nas_domain }}"
+          traefik.http.services.unarr.loadbalancer.server.port: "{{ unarr_traefik_port_container }}"
+  when: unarr_enabled is true
+
+- name: Stop Unarr
+  block:
+    - name: Stop Unarr container
+      community.docker.docker_container:
+        name: "{{ unarr_container_name }}"
+        state: absent
+    - name: Remove Unarr network
+      community.docker.docker_network:
+        name: "{{ unarr_network_name }}"
+        state: absent
+  when: unarr_enabled is false

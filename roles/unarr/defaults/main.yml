@@ -1,0 +1,228 @@
+---
+unarr_enabled: false
+unarr_available_externally: false
+
+# directories
+unarr_data_directory: "{{ docker_home }}/unarr"
+unarr_tv_directory: "{{ tv_root }}"
+unarr_movies_directory: "{{ movies_root }}"
+unarr_music_directory: "{{ music_root }}"
+unarr_downloads_directory: "{{ downloads_root }}"
+
+# network
+unarr_hostname: "unarr"
+unarr_network_name: "unarr"
+# The originals' ports are 8989, 7878, 9696 and 8686; they are already taken by
+# the sonarr, radarr, prowlarr and lidarr roles, so the next free host ports are used.
+unarr_sonarr_port: "8990"
+unarr_sonarr_port_container: "8989"
+unarr_radarr_port: "7879"
+unarr_radarr_port_container: "7878"
+unarr_prowlarr_port: "9697"
+unarr_prowlarr_port_container: "9696"
+unarr_lidarr_port: "8687"
+unarr_lidarr_port_container: "8686"
+
+# specs
+unarr_memory: 512m
+
+# docker
+unarr_container_name: unarr
+unarr_image_name: "ghcr.io/unarr-hq/unarr"
+unarr_image_version: latest
+unarr_user_id: "1000"
+unarr_group_id: "1000"
+# user:group the container runs as; it needs to own the config directory
+unarr_container_user: "{{ unarr_user_id }}:{{ unarr_group_id }}"
+
+unarr_volumes:
+  - "{{ unarr_data_directory }}:/config:rw"
+  - "{{ unarr_tv_directory }}:/tv:rw"
+  - "{{ unarr_movies_directory }}:/movies:rw"
+  - "{{ unarr_music_directory }}:/music:rw"
+  - "{{ unarr_downloads_directory }}:/downloads:rw"
+
+# Add list items here to mount additional volumes, for example the originals'
+# config folders for a first-start import, or a static ffprobe/fpcalc binary:
+# unarr_optional_volumes:
+#   - "/path/on/nas/sonarr:/import/sonarr:ro"
+#   - "/path/to/ffprobe:/usr/local/bin/ffprobe:ro"
+unarr_optional_volumes: []
+
+# unarr specific settings
+# Personalities to run, comma separated: sonarr, radarr, prowlarr, lidarr
+unarr_personalities: "sonarr"
+unarr_personality_list: "{{ unarr_personalities.split(',') | map('trim') | select | unique | list }}"
+
+unarr_port_bindings:
+  sonarr: "{{ unarr_sonarr_port }}:{{ unarr_sonarr_port_container }}"
+  radarr: "{{ unarr_radarr_port }}:{{ unarr_radarr_port_container }}"
+  prowlarr: "{{ unarr_prowlarr_port }}:{{ unarr_prowlarr_port_container }}"
+  lidarr: "{{ unarr_lidarr_port }}:{{ unarr_lidarr_port_container }}"
+unarr_ports: "{{ unarr_personality_list | select('in', unarr_port_bindings.keys() | list) | map('extract', unarr_port_bindings) | list }}"
+
+# The Traefik router points at the first enabled personality's web UI
+unarr_traefik_port_container: >-
+  {{ unarr_sonarr_port_container if 'sonarr' in unarr_personality_list
+     else unarr_radarr_port_container if 'radarr' in unarr_personality_list
+     else unarr_prowlarr_port_container if 'prowlarr' in unarr_personality_list
+     else unarr_lidarr_port_container if 'lidarr' in unarr_personality_list
+     else unarr_sonarr_port_container }}
+
+unarr_config: "/config"
+unarr_bind: ""
+unarr_import_from: ""
+unarr_ffprobe: ""
+unarr_fpcalc: ""
+unarr_search_cache_minutes: "15"
+unarr_prowlarr_flaresolverr_concurrency: "1"
+unarr_sonarr_backlog_minutes: "1440"
+unarr_sonarr_backlog_count: "1"
+unarr_radarr_backlog_minutes: "1440"
+unarr_radarr_backlog_count: "1"
+unarr_lidarr_backlog_minutes: "1440"
+unarr_lidarr_backlog_count: "1"
+
+# main env dictionary for the container and for merging with optional environment variables
+unarr_env:
+  UNARR_PERSONALITIES: "{{ unarr_personalities }}"
+  UNARR_CONFIG: "{{ unarr_config }}"
+  UNARR_BIND: "{{ unarr_bind }}"
+  UNARR_IMPORT_FROM: "{{ unarr_import_from }}"
+  UNARR_FFPROBE: "{{ unarr_ffprobe }}"
+  UNARR_FPCALC: "{{ unarr_fpcalc }}"
+  UNARR_SEARCH_CACHE_MINUTES: "{{ unarr_search_cache_minutes }}"
+  UNARR_PROWLARR_FLARESOLVERR_CONCURRENCY: "{{ unarr_prowlarr_flaresolverr_concurrency }}"
+  UNARR_SONARR_BACKLOG_MINUTES: "{{ unarr_sonarr_backlog_minutes }}"
+  UNARR_SONARR_BACKLOG_COUNT: "{{ unarr_sonarr_backlog_count }}"
+  UNARR_RADARR_BACKLOG_MINUTES: "{{ unarr_radarr_backlog_minutes }}"
+  UNARR_RADARR_BACKLOG_COUNT: "{{ unarr_radarr_backlog_count }}"
+  UNARR_LIDARR_BACKLOG_MINUTES: "{{ unarr_lidarr_backlog_minutes }}"
+  UNARR_LIDARR_BACKLOG_COUNT: "{{ unarr_lidarr_backlog_count }}"
+
+# optional environment variables
+# Every variable is empty by default and only reaches the container when set, so
+# the role works without defining any of them. The runner override is RUST_LOG.
+# Set only the ones you need, for example:
+#
+# unarr_optional_env:
+#   RUST_LOG: "info,unarr=debug"
+#   SONARR__APP__THEME: "dark"
+#   SONARR__AUTH__APIKEY: "change-me"
+unarr_optional_env:
+  RUST_LOG: ""  # default: unset; overrides the Log Level of Settings > General
+  # The originals' environment overrides, per personality, in any case.
+  # Names a section and a setting, for example SONARR__SERVER__PORT.
+  # https://github.com/unarr-hq/unarr/blob/main/docs/configuration.md#the-originals-settings
+  # Sonarr
+  SONARR__SERVER__PORT: ""
+  SONARR__SERVER__URLBASE: ""
+  SONARR__SERVER__BINDADDRESS: ""
+  SONARR__SERVER__ALLOWEDHOSTS: ""
+  SONARR__SERVER__TRUSTEDNETWORKS: ""
+  SONARR__SERVER__ENABLESSL: ""
+  SONARR__SERVER__SSLPORT: ""
+  SONARR__SERVER__SSLCERTPATH: ""
+  SONARR__SERVER__SSLCERTPASSWORD: ""
+  SONARR__SERVER__SSLKEYPATH: ""
+  SONARR__AUTH__APIKEY: ""
+  SONARR__AUTH__METHOD: ""
+  SONARR__AUTH__REQUIRED: ""
+  SONARR__AUTH__TRUSTCGNATIPADDRESSES: ""
+  SONARR__AUTH__OIDCAUTHORITY: ""
+  SONARR__AUTH__OIDCCLIENTID: ""
+  SONARR__AUTH__OIDCCLIENTSECRET: ""
+  SONARR__AUTH__OIDCUSERIDENTIFIER: ""
+  SONARR__AUTH__OIDCSCOPES: ""
+  SONARR__APP__INSTANCENAME: ""
+  SONARR__APP__THEME: ""
+  SONARR__APP__LAUNCHBROWSER: ""
+  SONARR__LOG__LEVEL: ""
+  SONARR__LOG__CONSOLELEVEL: ""
+  SONARR__LOG__CONSOLEFORMAT: ""
+  SONARR__LOG__ANALYTICSENABLED: ""
+  SONARR__UPDATE__BRANCH: ""
+  # Radarr
+  RADARR__SERVER__PORT: ""
+  RADARR__SERVER__URLBASE: ""
+  RADARR__SERVER__BINDADDRESS: ""
+  RADARR__SERVER__ALLOWEDHOSTS: ""
+  RADARR__SERVER__TRUSTEDNETWORKS: ""
+  RADARR__SERVER__ENABLESSL: ""
+  RADARR__SERVER__SSLPORT: ""
+  RADARR__SERVER__SSLCERTPATH: ""
+  RADARR__SERVER__SSLCERTPASSWORD: ""
+  RADARR__SERVER__SSLKEYPATH: ""
+  RADARR__AUTH__APIKEY: ""
+  RADARR__AUTH__METHOD: ""
+  RADARR__AUTH__REQUIRED: ""
+  RADARR__AUTH__TRUSTCGNATIPADDRESSES: ""
+  RADARR__AUTH__OIDCAUTHORITY: ""
+  RADARR__AUTH__OIDCCLIENTID: ""
+  RADARR__AUTH__OIDCCLIENTSECRET: ""
+  RADARR__AUTH__OIDCUSERIDENTIFIER: ""
+  RADARR__AUTH__OIDCSCOPES: ""
+  RADARR__APP__INSTANCENAME: ""
+  RADARR__APP__THEME: ""
+  RADARR__APP__LAUNCHBROWSER: ""
+  RADARR__LOG__LEVEL: ""
+  RADARR__LOG__CONSOLELEVEL: ""
+  RADARR__LOG__CONSOLEFORMAT: ""
+  RADARR__LOG__ANALYTICSENABLED: ""
+  RADARR__UPDATE__BRANCH: ""
+  # Prowlarr
+  PROWLARR__SERVER__PORT: ""
+  PROWLARR__SERVER__URLBASE: ""
+  PROWLARR__SERVER__BINDADDRESS: ""
+  PROWLARR__SERVER__ALLOWEDHOSTS: ""
+  PROWLARR__SERVER__TRUSTEDNETWORKS: ""
+  PROWLARR__SERVER__ENABLESSL: ""
+  PROWLARR__SERVER__SSLPORT: ""
+  PROWLARR__SERVER__SSLCERTPATH: ""
+  PROWLARR__SERVER__SSLCERTPASSWORD: ""
+  PROWLARR__SERVER__SSLKEYPATH: ""
+  PROWLARR__AUTH__APIKEY: ""
+  PROWLARR__AUTH__METHOD: ""
+  PROWLARR__AUTH__REQUIRED: ""
+  PROWLARR__AUTH__TRUSTCGNATIPADDRESSES: ""
+  PROWLARR__AUTH__OIDCAUTHORITY: ""
+  PROWLARR__AUTH__OIDCCLIENTID: ""
+  PROWLARR__AUTH__OIDCCLIENTSECRET: ""
+  PROWLARR__AUTH__OIDCUSERIDENTIFIER: ""
+  PROWLARR__AUTH__OIDCSCOPES: ""
+  PROWLARR__APP__INSTANCENAME: ""
+  PROWLARR__APP__THEME: ""
+  PROWLARR__APP__LAUNCHBROWSER: ""
+  PROWLARR__LOG__LEVEL: ""
+  PROWLARR__LOG__CONSOLELEVEL: ""
+  PROWLARR__LOG__CONSOLEFORMAT: ""
+  PROWLARR__LOG__ANALYTICSENABLED: ""
+  PROWLARR__UPDATE__BRANCH: ""
+  # Lidarr
+  LIDARR__SERVER__PORT: ""
+  LIDARR__SERVER__URLBASE: ""
+  LIDARR__SERVER__BINDADDRESS: ""
+  LIDARR__SERVER__ALLOWEDHOSTS: ""
+  LIDARR__SERVER__TRUSTEDNETWORKS: ""
+  LIDARR__SERVER__ENABLESSL: ""
+  LIDARR__SERVER__SSLPORT: ""
+  LIDARR__SERVER__SSLCERTPATH: ""
+  LIDARR__SERVER__SSLCERTPASSWORD: ""
+  LIDARR__SERVER__SSLKEYPATH: ""
+  LIDARR__AUTH__APIKEY: ""
+  LIDARR__AUTH__METHOD: ""
+  LIDARR__AUTH__REQUIRED: ""
+  LIDARR__AUTH__TRUSTCGNATIPADDRESSES: ""
+  LIDARR__AUTH__OIDCAUTHORITY: ""
+  LIDARR__AUTH__OIDCCLIENTID: ""
+  LIDARR__AUTH__OIDCCLIENTSECRET: ""
+  LIDARR__AUTH__OIDCUSERIDENTIFIER: ""
+  LIDARR__AUTH__OIDCSCOPES: ""
+  LIDARR__APP__INSTANCENAME: ""
+  LIDARR__APP__THEME: ""
+  LIDARR__APP__LAUNCHBROWSER: ""
+  LIDARR__LOG__LEVEL: ""
+  LIDARR__LOG__CONSOLELEVEL: ""
+  LIDARR__LOG__CONSOLEFORMAT: ""
+  LIDARR__LOG__ANALYTICSENABLED: ""
+  LIDARR__UPDATE__BRANCH: ""

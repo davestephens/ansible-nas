@@ -1,0 +1,29 @@
+---
+- name: Verify
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Include vars
+      ansible.builtin.include_vars:
+        file: ../../defaults/main.yml
+
+    - name: Try and stop and remove unarr
+      community.docker.docker_container:
+        name: "{{ unarr_container_name }}"
+        state: absent
+      register: result
+
+    - name: Check if unarr is stopped
+      ansible.builtin.assert:
+        that:
+          - not result.changed
+
+    - name: Get unarr network info
+      community.docker.docker_network_info:
+        name: "{{ unarr_network_name }}"
+      register: network
+
+    - name: Check if unarr network is removed
+      ansible.builtin.assert:
+        that:
+          - not network.exists

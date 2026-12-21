@@ -1,0 +1,11 @@
+---
+provisioner:
+  inventory:
+    group_vars:
+      all:
+        unarr_enabled: true
+        unarr_personalities: "sonarr,radarr,prowlarr,lidarr"
+        unarr_search_cache_minutes: "5"
+        unarr_optional_env:
+          SONARR__APP__THEME: "dark"
+          SONARR__AUTH__APIKEY: ""
